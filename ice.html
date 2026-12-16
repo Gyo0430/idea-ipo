@@ -266,7 +266,7 @@ function Wall() {
       {/* 답변 */}
       <div className="flex-1 min-h-0 px-10 pt-6 pb-20">
         {q !== 2 ? (
-          list.length === 0 ? <Empty url={studentUrl} /> :
+          list.length === 0 ? <Empty url={studentUrl} q={q} /> :
           <div className="wall-scroll h-full overflow-y-auto pr-2 pb-6">
             <div className="grid gap-7 p-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
               {list.slice().reverse().map((a, i) => <Note key={a.id} a={a} i={i} teacher={teacher} onDel={del} big={list.length <= 12} />)}
@@ -338,7 +338,15 @@ function Wall() {
   );
 }
 
-function Empty({ url }) {
+function Empty({ url, q }) {
+  // Q1은 처음 들어오는 때라 QR을 크게, 그 뒤 질문은 학생 화면이 저절로 넘어가니 기다림 안내만
+  if (q !== 1) return (
+    <div className="h-full flex flex-col items-center justify-center gap-4 opacity-90 text-center">
+      <div className="text-6xl">✍️</div>
+      <div className="text-3xl font-black">휴대폰 화면이 Q{q}로 바뀌었어요</div>
+      <div className="text-lg opacity-60">답변을 써서 올려주세요</div>
+    </div>
+  );
   return (
     <div className="h-full flex flex-col items-center justify-center gap-5 opacity-90">
       <QR url={url} size={220} />
