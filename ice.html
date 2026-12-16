@@ -11,6 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.10/babel.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>
     tailwind.config = { theme: { extend: {
       colors: { brand:'#29365A', deep:'#1F2A48', soft:'#ECEEF3', sun:'#DDE2EB', coral:'#C2414B', paper:'#F6F7F9', ink:'#1E2433' },
@@ -45,6 +46,7 @@ const { useState, useEffect, useRef, useMemo } = React;
 /* ================================================================
    ★ 설정
    학생용: 사이트주소/ice.html      메인 화면용: 사이트주소/ice.html#wall
+   운영자(답변 정리·엑셀·리셋): 사이트주소/ice.html#admin
 ================================================================ */
 const EVENT_NAME = '경북대사대부고 경제·금융 동아리 창업 아이디어 캠프';
 const ADMIN_CODE = 'UP2026';
@@ -79,6 +81,15 @@ const api = {
   async remove(id) {
     if (sb) { const { error } = await sb.from('ice_answers').delete().eq('id', id); if (error) throw error; return; }
     lset('iceLocal', lget('iceLocal', []).filter(r => r.id !== id));
+  },
+  async removeMany(ids) {
+    if (!ids.length) return;
+    if (sb) { const { error } = await sb.from('ice_answers').delete().in('id', ids); if (error) throw error; return; }
+    lset('iceLocal', lget('iceLocal', []).filter(r => !ids.includes(r.id)));
+  },
+  async clearAll() {
+    if (sb) { const { error } = await sb.from('ice_answers').delete().neq('id', ''); if (error) throw error; return; }
+    lset('iceLocal', []);
   },
   async clearQ(q) {
     if (sb) { const { error } = await sb.from('ice_answers').delete().eq('q', q); if (error) throw error; return; }
@@ -337,10 +348,155 @@ function Empty({ url }) {
   );
 }
 
+/* ================================================================
+   운영자 화면: ice.html#admin — 답변 정리, 엑셀, 리셋
+================================================================ */
+const EXAMPLES = {
+  1: ['내가 하고 싶은 일을 할 수 있다', '돈을 많이 벌 수 있을 것 같다', '시간을 자유롭게 쓸 수 있다'],
+  2: [['good', '내 아이디어를 직접 실현할 수 있어서'], ['bad', '실패하면 돈을 잃을 수 있어서'], ['good', '경험이 많이 쌓일 것 같아서']],
+  3: ['가게를 차리고 인테리어에 쓰겠다', '앱 개발자를 뽑겠다', '일부는 저축하고 일부로 시작하겠다'],
+};
+const fmtTime = t => { try { return new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+
+function Admin() {
+  const [ok, setOk] = useState(() => sessionStorage.getItem('iceTeacher') === '1');
+  const [code, setCode] = useState(''); const [bad, setBad] = useState(false);
+  const [rows, setRows] = useState([]); const [cq, setCq] = useState(1);
+  const [tab, setTab] = useState(1);
+  const [picked, setPicked] = useState([]);
+  const [confirm, setConfirm] = useState(null);   // { title, desc, run }
+  const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const load = async () => { try { const [r, q] = await Promise.all([api.list(), api.getQ()]); setRows(r); setCq(q); setErr(''); } catch (e) { setErr(e.message); } };
+  usePolling(() => ok && load(), 5000);
+  const flash = t => { setMsg(t); setTimeout(() => setMsg(''), 2500); };
+
+  if (!ok) return (
+    <div className="min-h-screen flex items-center justify-center bg-paper px-6">
+      <div className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-sm">
+        <div className="eyebrow text-brand">ICE BREAKING</div>
+        <h1 className="text-2xl font-black text-ink mt-2">운영자 화면</h1>
+        <input type="password" value={code} onChange={e => { setCode(e.target.value); setBad(false); }} placeholder="운영자 코드"
+          onKeyDown={e => e.key === 'Enter' && document.getElementById('go').click()}
+          className="mt-5 w-full border-2 border-gray-200 rounded-xl px-3 py-3 focus:outline-none focus:border-brand" />
+        {bad && <p className="text-coral text-sm font-bold mt-2">코드가 맞지 않아요</p>}
+        <button id="go" onClick={() => { if (code.trim().toUpperCase() === ADMIN_CODE) { sessionStorage.setItem('iceTeacher', '1'); setOk(true); } else setBad(true); }}
+          className="mt-4 w-full py-3 bg-brand text-white font-black rounded-xl">들어가기</button>
+      </div>
+    </div>
+  );
+
+  const list = rows.filter(r => r.q === tab).slice().reverse();
+  const cnt = n => rows.filter(r => r.q === n).length;
+  const exportXlsx = () => {
+    const wb = XLSX.utils.book_new();
+    [1, 2, 3].forEach(n => {
+      const data = rows.filter(r => r.q === n).map((r, i) => n === 2
+        ? { 순번: i + 1, 선택: CHOICES[r.choice]?.label || '', 이유: r.body, 제출시각: fmtTime(r.created_at) }
+        : { 순번: i + 1, 답변: r.body, 제출시각: fmtTime(r.created_at) });
+      const ws = XLSX.utils.json_to_sheet(data.length ? data : [{ 안내: '답변 없음' }]);
+      ws['!cols'] = n === 2 ? [{ wch: 6 }, { wch: 14 }, { wch: 60 }, { wch: 16 }] : [{ wch: 6 }, { wch: 60 }, { wch: 16 }];
+      XLSX.utils.book_append_sheet(wb, ws, `Q${n}`);
+    });
+    XLSX.writeFile(wb, `아이스브레이킹_답변_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+  const addExamples = async () => {
+    try {
+      for (const n of [1, 2, 3]) for (const e of EXAMPLES[n]) await api.add(n === 2 ? { q: 2, choice: e[0], body: '(예시) ' + e[1] } : { q: n, choice: null, body: '(예시) ' + e });
+      flash('예시 답변을 넣었어요'); load();
+    } catch (e) { setErr(e.message); }
+  };
+  const ask = (title, desc, run) => setConfirm({ title, desc, run });
+  const Btn = ({ onClick, children, danger, disabled }) => (
+    <button onClick={onClick} disabled={disabled} className={`tap px-4 py-2.5 rounded-xl font-bold text-sm text-center disabled:opacity-40 ${danger ? 'bg-coral text-white' : 'bg-white border-2 border-gray-200 text-ink'}`}>{children}</button>
+  );
+
+  return (
+    <div className="min-h-screen bg-paper pb-16">
+      <div className="bg-brand text-white px-6 py-5">
+        <div className="max-w-4xl mx-auto flex items-end justify-between gap-4 flex-wrap">
+          <div><div className="eyebrow">ICE BREAKING</div><h1 className="text-2xl font-black mt-1">📊 아이스브레이킹 운영자 화면</h1>
+            <div className="text-sm opacity-70 mt-1">{sb ? 'Supabase 연결됨' : '연습 모드 (이 브라우저 데이터만 보여요)'} · 지금 학생 화면: <b>Q{cq}</b></div></div>
+          <div className="flex gap-2 text-center">{[1, 2, 3].map(n => <div key={n} className="bg-white/10 rounded-xl px-4 py-2"><div className="text-xs opacity-70">Q{n}</div><div className="text-xl font-black">{cnt(n)}</div></div>)}</div>
+        </div>
+      </div>
+
+      <div className="max-w-4xl mx-auto px-6 mt-5 space-y-4">
+        {err && <div className="bg-coral text-white rounded-xl px-4 py-3 font-bold text-sm">오류: {err} {err.includes('ice_answers') && '— Supabase에서 ice_setup.sql을 실행했는지 확인하세요'}</div>}
+        {msg && <div className="bg-green-600 text-white rounded-xl px-4 py-3 font-bold text-sm">{msg}</div>}
+
+        <div className="bg-white rounded-2xl p-4 shadow-sm">
+          <div className="text-xs font-black text-gray-400 mb-2">학생 화면에 보일 질문</div>
+          <div className="flex gap-2">
+            {[1, 2, 3].map(n => <button key={n} onClick={async () => { try { await api.setQ(n); setCq(n); flash(`학생 화면을 Q${n}로 바꿨어요`); } catch (e) { setErr(e.message); } }}
+              className={`tap flex-1 py-3 rounded-xl font-black ${cq === n ? 'bg-brand text-white' : 'bg-soft text-ink'}`}>Q{n}</button>)}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 shadow-sm flex flex-wrap gap-2 items-center">
+          <Btn onClick={load}>🔄 새로고침</Btn>
+          <Btn onClick={exportXlsx} disabled={!rows.length}>📥 엑셀 다운로드</Btn>
+          <Btn onClick={() => window.open(location.href.split('#')[0] + '#wall', '_blank')}>🖥️ 메인 화면 열기</Btn>
+          <div className="flex-1" />
+          <Btn danger onClick={() => ask('정말 전체 리셋하시겠습니까?', 'Q1~Q3 답변이 모두 지워지고, 학생 화면은 Q1로 돌아가요. 되돌릴 수 없으니 먼저 엑셀로 받아두세요.',
+            async () => { await api.clearAll(); await api.setQ(1); setPicked([]); flash('전체 리셋했어요'); load(); })}>🗑️ 전체 리셋</Btn>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 shadow-sm flex flex-wrap gap-2 items-center">
+          <span className="text-xs font-black text-gray-400 mr-1">테스트용</span>
+          <Btn onClick={addExamples}>🧪 예시 답변 넣기</Btn>
+          <Btn onClick={async () => { try { await api.removeMany(rows.filter(r => r.body.startsWith('(예시)')).map(r => r.id)); flash('예시 답변을 지웠어요'); load(); } catch (e) { setErr(e.message); } }}>예시 지우기</Btn>
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+          <div className="flex border-b">
+            {[1, 2, 3].map(n => <button key={n} onClick={() => { setTab(n); setPicked([]); }} className={`flex-1 py-3 font-black ${tab === n ? 'text-brand border-b-4 border-brand' : 'text-gray-400'}`}>Q{n} ({cnt(n)})</button>)}
+          </div>
+          <div className="p-4">
+            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+              <p className="font-bold text-ink">{QUESTIONS[tab].short}</p>
+              <div className="flex gap-2">
+                {list.length > 0 && <Btn onClick={() => setPicked(picked.length === list.length ? [] : list.map(r => r.id))}>{picked.length === list.length ? '선택 해제' : '전체 선택'}</Btn>}
+                <Btn danger disabled={!picked.length} onClick={() => ask('정말 삭제하시겠습니까?', `선택한 답변 ${picked.length}개가 지워지고, 되돌릴 수 없어요.`,
+                  async () => { await api.removeMany(picked); setPicked([]); flash('삭제했어요'); load(); })}>선택 삭제 {picked.length > 0 && `(${picked.length})`}</Btn>
+              </div>
+            </div>
+            {list.length === 0 ? <p className="text-center text-gray-400 py-10">아직 답변이 없어요</p> :
+              <div className="divide-y">
+                {list.map(r => (
+                  <label key={r.id} className="flex items-start gap-3 py-3 cursor-pointer">
+                    <input type="checkbox" className="mt-1 w-5 h-5 accent-[#C2414B]" checked={picked.includes(r.id)} onChange={() => setPicked(p => p.includes(r.id) ? p.filter(x => x !== r.id) : [...p, r.id])} />
+                    <div className="flex-1 min-w-0">
+                      {tab === 2 && <span className="inline-block text-xs font-black text-white rounded-full px-2 py-0.5 mr-2" style={{ background: CHOICES[r.choice]?.color || '#999' }}>{CHOICES[r.choice]?.emoji} {CHOICES[r.choice]?.label}</span>}
+                      <span className="text-ink">{r.body}</span>
+                    </div>
+                    <span className="text-xs text-gray-400 whitespace-nowrap">{fmtTime(r.created_at)}</span>
+                  </label>
+                ))}
+              </div>}
+          </div>
+        </div>
+      </div>
+
+      {confirm && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-6" onClick={() => setConfirm(null)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center" onClick={e => e.stopPropagation()}>
+            <div className="font-black text-xl text-ink">{confirm.title}</div>
+            <p className="text-gray-500 text-sm mt-2">{confirm.desc}</p>
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setConfirm(null)} className="flex-1 py-3 rounded-xl bg-soft font-bold">취소</button>
+              <button onClick={async () => { const c = confirm; setConfirm(null); try { await c.run(); } catch (e) { setErr(e.message); } }} className="flex-1 py-3 rounded-xl bg-coral text-white font-bold">삭제</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => { const f = () => setHash(location.hash); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  return hash === '#wall' ? <Wall /> : <Student />;
+  return hash === '#wall' ? <Wall /> : hash === '#admin' ? <Admin /> : <Student />;
 }
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);
 document.getElementById('loading-msg').style.display = 'none';
