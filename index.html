@@ -218,7 +218,7 @@ const CUSTOMER_PROBLEMS = {
 
 const SOLUTIONS = [['📱','앱·웹 서비스'],['📦','제품 판매'],['🔁','구독 서비스'],['🤝','매칭·중개'],['🎓','교육·멘토링'],['🎬','콘텐츠 제작'],['♻️','대여·공유'],['🎪','체험·이벤트']];
 const REVENUES = [['💵','판매 수익','물건이나 서비스를 팔아요'],['🔁','구독료','매달 정기적으로 받아요'],['🧾','수수료','거래될 때마다 일부를 받아요'],['📺','광고 수익','사용자는 무료, 광고주가 내요'],['🎟️','이용료·참가비','쓸 때마다 받아요'],['🏢','기관·기업 계약','학교·회사와 계약해요']];
-const MAX_PICK = 3;   // 고객·불편·해결방법·수익모델에서 고를 수 있는 최대 개수
+const MAX_PICK = 3;   // 분야·고객·불편·해결방법·수익모델에서 고를 수 있는 최대 개수
 const PRICES = [1000, 3000, 5000, 10000, 30000, 50000];
 const MONTHLY = [30, 100, 300, 1000, 3000, 10000];
 
@@ -259,15 +259,29 @@ const nb = t => typeof t === 'string' ? t.replace(/·/g, '\u2060·\u2060') : t;
 const won = n => n.toLocaleString('ko-KR') + '원';
 const bigWon = n => n >= 100000000 ? `${(n/100000000).toFixed(n%100000000?1:0)}억원` : n >= 10000 ? `${(Math.round(n/1000)/10).toLocaleString('ko-KR')}만원` : won(n);
 const man = n => { n = Math.round(n||0); const e = Math.floor(n/10000), m = n%10000; return e ? `${e}억${m ? ' ' + m.toLocaleString('ko-KR') + '만' : ''}원` : `${m.toLocaleString('ko-KR')}만원`; };
-const fieldOf = id => FIELDS.find(f => f.id === id);
+// 분야는 여러 개(최대 3개)를 'money,env'처럼 저장해요. 첫 번째 분야의 아이콘을 쓰고 이름·불편·단어는 합쳐요
+const fieldOf = id => {
+  const fs = String(id || '').split(',').map(x => FIELDS.find(f => f.id === x)).filter(Boolean);
+  if (!fs.length) return undefined;
+  if (fs.length === 1) return fs[0];
+  return { ...fs[0], name: fs.map(f => f.name).join(', '),
+    problems: [...new Set(fs.flatMap(f => f.problems))], words: [...new Set(fs.flatMap(f => f.words || []))] };
+};
 const typeOf = id => STARTUP_TYPES.find(t => t.id === id);
 
 function calcType(answers) {
-  const cnt = {}; answers.forEach(a => { if (a) cnt[a] = (cnt[a]||0) + 1; });
-  let best = answers[0] || 3, max = 0;
-  answers.forEach(a => { if (a && cnt[a] > max) { max = cnt[a]; best = a; } });
-  return best;
+  // 문항마다 여러 개를 고를 수 있어요. 가장 많이 고른 유형이 결과.
+  // 같은 횟수(동점)면 최대 3개까지 함께 결과로 보여줘요 (먼저 고른 순서대로).
+  // DB의 type_id는 숫자 칸이라 여러 유형을 자릿수로 저장해요: 5 = 수익설계형, 152 = 문제발견형·수익설계형·고객공감형
+  const all = (answers || []).flatMap(a => [].concat(a ?? [])).filter(Boolean);
+  if (!all.length) return 3;
+  const cnt = {}; all.forEach(a => { cnt[a] = (cnt[a] || 0) + 1; });
+  const max = Math.max(...Object.values(cnt));
+  const top = [...new Set(all)].filter(a => cnt[a] === max).slice(0, 3);
+  return +top.join('');
 }
+const typesOf = id => String(id || '').split('').map(Number).map(typeOf).filter(Boolean);
+const typeNames = id => typesOf(id).map(t => t.name).join(', ');
 
 /* ================================================================
    아이디어 카드 (학생 화면·메인 화면 공용)
@@ -459,42 +473,70 @@ function StudentApp() {
 
     case 'q0': case 'q1': case 'q2': {
       const qi = +key[1]; const q = TYPE_QUESTIONS[qi]; const ans = d.answers || [];
+      const mine = [].concat(ans[qi] ?? []);
+      const toggle = v => { const a = [...ans]; a[qi] = mine.includes(v) ? mine.filter(x => x !== v) : [...mine, v]; update({ answers: a, type_id: calcType(a) }); };
       body = (
         <div className="fade-in">
           <div className="text-xs font-black text-brand mb-1">창업 유형 테스트 {qi + 1}/3</div>
-          <Title q={q.title} />
+          <Title q={q.title} sub="해당하는 걸 모두 골라요 (여러 개 가능)" />
           <div className="flex flex-col gap-2.5">
             {q.options.map(([e, l, v]) => (
-              <Choice key={l} emoji={e} label={l} selected={ans[qi] === v}
-                onClick={() => { const a = [...ans]; a[qi] = v; pick(qi === 2 ? { answers: a, type_id: calcType(a) } : { answers: a }); }} />
+              <Choice key={l} emoji={e} label={l} selected={mine.includes(v)} onClick={() => toggle(v)} />
             ))}
           </div>
+          <button onClick={next} disabled={!mine.length} className="tap mt-5 w-full py-4 bg-brand text-white font-black text-lg rounded-xl2 shadow-lg disabled:bg-gray-200 disabled:text-gray-400">
+            {mine.length ? `다음 → (${mine.length}개 선택)` : '하나 이상 골라주세요'}
+          </button>
         </div>); break;
     }
 
-    case 'typeResult': { const t = typeOf(d.type_id) || STARTUP_TYPES[0]; body = (
+    case 'typeResult': { const ts = typesOf(d.type_id).length ? typesOf(d.type_id) : [STARTUP_TYPES[2]]; const multi = ts.length > 1; body = (
       <div className="fade-in text-center">
         <p className="text-sm font-bold text-gray-500 mt-4">{d.nickname}님의 창업 유형은</p>
-        <div className="text-7xl my-4 pop-in">{t.emoji}</div>
-        <div className="text-3xl font-black text-brand">{t.name}</div>
-        <p className="text-ink font-semibold mt-2">{t.desc}</p>
-        <div className="inline-block mt-4 bg-brand text-white font-bold text-sm px-4 py-2 rounded-full">팀에서는 {t.role}</div>
+        {!multi ? (() => { const t = ts[0]; return (<>
+          <div className="text-7xl my-4 pop-in">{t.emoji}</div>
+          <div className="text-3xl font-black text-brand">{t.name}</div>
+          <p className="text-ink font-semibold mt-2">{t.desc}</p>
+          <div className="inline-block mt-4 bg-brand text-white font-bold text-sm px-4 py-2 rounded-full">팀에서는 {t.role}</div>
+        </>); })() : (<>
+          <div className="text-5xl my-4 pop-in tracking-widest">{ts.map(t => t.emoji).join('')}</div>
+          <div className="text-2xl font-black text-brand">{ts.map(t => t.name).join(' + ')}</div>
+          <p className="text-sm text-gray-500 mt-1">{ts.length}가지 성향을 똑같이 많이 골랐어요!</p>
+          <div className="flex flex-col gap-2.5 mt-5 text-left">
+            {ts.map(t => (
+              <div key={t.id} className="bg-white rounded-xl2 border-2 border-soft p-4 flex gap-3 items-start">
+                <span className="text-4xl leading-none">{t.emoji}</span>
+                <div className="min-w-0">
+                  <div className="font-black text-brand text-lg">{t.name}</div>
+                  <p className="text-ink font-semibold text-sm mt-0.5">{t.desc}</p>
+                  <span className="inline-block mt-2 bg-brand text-white font-bold text-xs px-3 py-1 rounded-full">팀에서는 {t.role}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>)}
         <p className="text-sm text-gray-500 mt-8 mb-3">이제 아이디어 카드를 만들어볼까요?</p>
         <button onClick={next} className="tap w-full py-4 bg-brand text-white font-black text-lg rounded-xl2 shadow-lg">🃏 카드 만들러 가기</button>
       </div>); break; }
 
-    case 'field': body = (
+    case 'field': { const fl = (d.field || '').split(',').filter(Boolean);
+      const tg = id => { const n = fl.includes(id) ? fl.filter(x => x !== id) : fl.length >= MAX_PICK ? fl : [...fl, id]; update({ field: n.join(',') }); };
+      body = (
       <div className="fade-in">
-        <Title q={'어떤 분야에서\n창업해볼까요?'} />
+        <Title q={'어떤 분야에서\n창업해볼까요?'} sub={`여러 개 골라도 돼요 (최대 ${MAX_PICK}개) · 처음 고른 분야의 아이콘이 카드에 들어가요`} />
         <div className="grid grid-cols-2 gap-2.5">
           {FIELDS.map(x => (
-            <button key={x.id} onClick={() => pick({ field: x.id, problem: d.field === x.id ? d.problem : '' })}
-              className={`tap rounded-xl2 border-2 py-4 font-black text-[15px] ${d.field === x.id ? 'bg-soft border-brand text-brand' : 'bg-white border-gray-200 text-ink'}`}>
+            <button key={x.id} onClick={() => tg(x.id)}
+              className={`tap relative rounded-xl2 border-2 py-4 font-black text-[15px] ${fl.includes(x.id) ? 'bg-soft border-brand text-brand' : 'bg-white border-gray-200 text-ink'}`}>
+              {fl.includes(x.id) && <span className="absolute top-1.5 right-2 w-5 h-5 rounded-full bg-brand text-white text-[11px] leading-5">{fl.indexOf(x.id) + 1}</span>}
               <div className="text-3xl mb-1">{x.emoji}</div>{x.name}
             </button>
           ))}
         </div>
-      </div>); break;
+        <button onClick={next} disabled={!fl.length} className="tap mt-5 w-full py-4 bg-brand text-white font-black text-lg rounded-xl2 shadow-lg disabled:bg-gray-200 disabled:text-gray-400">
+          {fl.length ? `다음 → (${fl.length}개 선택)` : '하나 이상 골라주세요'}
+        </button>
+      </div>); break; }
 
     case 'customer': body = (
       <div className="fade-in">
@@ -1117,7 +1159,7 @@ function Admin() {
   const excel = () => {
     const wb = XLSX.utils.book_new();
     const rows = cards.map((c, i) => ({
-      순번: i + 1, 이름: c.nickname, 창업유형: typeOf(c.type_id)?.name || '', 분야: fieldOf(c.field)?.name || '',
+      순번: i + 1, 이름: c.nickname, 창업유형: typeNames(c.type_id), 분야: fieldOf(c.field)?.name || '',
       아이디어이름: c.idea_name, 한줄소개: c.one_liner, 고객: c.customer, 문제: c.problem, 해결방법: c.solution,
       수익모델: c.revenue, 가격: c.price, 월이용자: c.customers, 예상월매출: (c.price || 0) * (c.customers || 0),
       받은투자_만원: totals[c.id] || 0, 작성시각: c.created_at ? new Date(c.created_at).toLocaleString('ko-KR') : '',
@@ -1225,7 +1267,7 @@ function Admin() {
             {delMode && <span className={`w-5 h-5 flex-shrink-0 rounded-md border-2 flex items-center justify-center text-xs font-black ${on ? 'bg-coral border-coral text-white' : 'border-gray-300'}`}>{on ? '✓' : ''}</span>}
             <div className="min-w-0">
               <div className="font-black truncate">{c.nickname} · {c.idea_name}</div>
-              <div className="text-gray-500 text-xs mt-1">{typeOf(c.type_id)?.name} · {fieldOf(c.field)?.name} · 투자 {man(totals[c.id] || 0)}</div>
+              <div className="text-gray-500 text-xs mt-1">{typeNames(c.type_id)} · {fieldOf(c.field)?.name} · 투자 {man(totals[c.id] || 0)}</div>
             </div>
           </div>); })}
       </div>
