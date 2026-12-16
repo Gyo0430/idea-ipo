@@ -218,6 +218,7 @@ const CUSTOMER_PROBLEMS = {
 
 const SOLUTIONS = [['📱','앱·웹 서비스'],['📦','제품 판매'],['🔁','구독 서비스'],['🤝','매칭·중개'],['🎓','교육·멘토링'],['🎬','콘텐츠 제작'],['♻️','대여·공유'],['🎪','체험·이벤트']];
 const REVENUES = [['💵','판매 수익','물건이나 서비스를 팔아요'],['🔁','구독료','매달 정기적으로 받아요'],['🧾','수수료','거래될 때마다 일부를 받아요'],['📺','광고 수익','사용자는 무료, 광고주가 내요'],['🎟️','이용료·참가비','쓸 때마다 받아요'],['🏢','기관·기업 계약','학교·회사와 계약해요']];
+const MAX_PICK = 3;   // 고객·불편·해결방법·수익모델에서 고를 수 있는 최대 개수
 const PRICES = [1000, 3000, 5000, 10000, 30000, 50000];
 const MONTHLY = [30, 100, 300, 1000, 3000, 10000];
 
@@ -388,6 +389,39 @@ function StudentApp() {
 
   const Title = ({ q, sub }) => (<><h2 className="text-[22px] font-black text-ink leading-snug whitespace-pre-line">{q}</h2>{sub && <p className="text-sm text-gray-500 mt-1.5">{sub}</p>}<div className="h-4" /></>);
 
+  // 여러 개 고르기 (고객·불편·해결방법·수익모델): 'A, B' 형태로 저장
+  const listOf = k => (d[k] || '').split(', ').filter(Boolean);
+  const has = (k, v) => listOf(k).includes(v);
+  const toggleMulti = (k, v) => { const l = listOf(k); const n = l.includes(v) ? l.filter(x => x !== v) : l.length >= MAX_PICK ? l : [...l, v]; update({ [k]: n.join(', ') }); };
+  const customBox = (k, max, ph) => {
+    const add = () => { const v = custom.trim().replace(/,/g, ' '); if (v && !has(k, v)) toggleMulti(k, v); setCustom(''); };
+    return (
+      <div className="mt-4 bg-white rounded-xl2 border-2 border-dashed border-gray-300 p-3">
+        <p className="text-xs font-bold text-gray-500 mb-2">✏️ 직접 써서 추가하기</p>
+        <div className="flex gap-2">
+          <input size={1} value={custom} onChange={e => setCustom(e.target.value.slice(0, max))} onKeyDown={e => e.key === 'Enter' && add()} placeholder={ph}
+            className="flex-1 min-w-0 border-2 border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-brand" />
+          <button onClick={add} className="px-4 bg-brand text-white font-bold rounded-xl text-sm">추가</button>
+        </div>
+      </div>
+    );
+  };
+  const multiNext = k => {
+    const l = listOf(k);
+    return (
+      <div className="mt-5">
+        {l.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mb-3">
+            {l.map(v => <button key={v} onClick={() => toggleMulti(k, v)} className="inline-flex items-center gap-1 bg-brand text-white text-xs font-bold px-2.5 py-1.5 rounded-full">{nb(v)} <span className="opacity-70">✕</span></button>)}
+          </div>
+        )}
+        <button onClick={next} disabled={!l.length} className="tap w-full py-4 bg-brand text-white font-black text-lg rounded-xl2 shadow-lg disabled:bg-gray-200 disabled:text-gray-400">
+          {l.length ? `다음 → (${l.length}개 선택)` : '하나 이상 골라주세요'}
+        </button>
+      </div>
+    );
+  };
+
   let body = null;
   switch (key) {
     case 'intro': body = (
@@ -464,71 +498,59 @@ function StudentApp() {
 
     case 'customer': body = (
       <div className="fade-in">
-        <Title q={'누구를 위한\n서비스인가요?'} sub="가장 먼저 써줄 것 같은 사람을 골라요" />
+        <Title q={'누구를 위한\n서비스인가요?'} sub={`여러 명 골라도 돼요 (최대 ${MAX_PICK}개)`} />
         <div className="grid grid-cols-2 gap-2.5">
           {CUSTOMERS.map(([e, l]) => (
-            <button key={l} onClick={() => pick({ customer: l })}
-              className={`tap rounded-xl2 border-2 py-3.5 px-2 font-bold text-[15px] flex flex-col items-center justify-center gap-1 ${d.customer === l ? 'bg-soft border-brand text-brand' : 'bg-white border-gray-200 text-ink'}`}>
+            <button key={l} onClick={() => toggleMulti('customer', l)}
+              className={`tap rounded-xl2 border-2 py-3.5 px-2 font-bold text-[15px] flex flex-col items-center justify-center gap-1 ${has('customer', l) ? 'bg-soft border-brand text-brand' : 'bg-white border-gray-200 text-ink'}`}>
               <span className="text-3xl leading-none">{e}</span><span className="leading-tight">{l}</span>
             </button>
           ))}
         </div>
-        <div className="mt-4 bg-white rounded-xl2 border-2 border-dashed border-gray-300 p-3">
-          <p className="text-xs font-bold text-gray-500 mb-2">✏️ 직접 쓰고 싶다면</p>
-          <div className="flex gap-2">
-            <input size={1} value={custom} onChange={e => setCustom(e.target.value.slice(0, 15))}
-              onKeyDown={e => e.key === 'Enter' && custom.trim() && pick({ customer: custom.trim() })}
-              placeholder={d.customer && !CUSTOMERS.some(([, l]) => l === d.customer) ? d.customer : '예: 자취하는 대학생'}
-              className="flex-1 min-w-0 border-2 border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-brand" />
-            <button onClick={() => custom.trim() && pick({ customer: custom.trim() })} className="px-4 bg-brand text-white font-bold rounded-xl text-sm">확인</button>
-          </div>
-        </div>
+        {customBox("customer", 15, "예: 자취하는 대학생")}
+        {multiNext("customer")}
       </div>); break;
 
-    case 'problem': body = (
+    case 'problem': { const cp = [...new Set(listOf('customer').flatMap(c => CUSTOMER_PROBLEMS[c] || []))]; body = (
       <div className="fade-in">
-        <Title q={`${josa(d.customer || '그 사람', '은', '는')}\n어떤 점이 불편할까요?`} sub="떠오르는 게 있다면 맨 아래에 직접 써도 좋아요" />
-        {CUSTOMER_PROBLEMS[d.customer] && <>
-          <p className="text-xs font-bold text-gray-500 mb-2">👤 {josa(d.customer, '이', '가')} 자주 겪는 불편</p>
+        <Title q={`${josa(d.customer || '그 사람', '은', '는')}\n어떤 점이 불편할까요?`} sub={`여러 개 골라도 돼요 (최대 ${MAX_PICK}개) · 직접 써도 좋아요`} />
+        {cp.length > 0 && <>
+          <p className="text-xs font-bold text-gray-500 mb-2">👤 고른 고객이 자주 겪는 불편</p>
           <div className="flex flex-col gap-2.5 mb-5">
-            {CUSTOMER_PROBLEMS[d.customer].map(p => <Choice key={p} emoji="😣" label={p} selected={d.problem === p} onClick={() => pick({ problem: p })} />)}
+            {cp.map(p => <Choice key={p} emoji="😣" label={p} selected={has('problem', p)} onClick={() => toggleMulti('problem', p)} />)}
           </div>
         </>}
         {f && <>
           <p className="text-xs font-bold text-gray-500 mb-2">{f.emoji} {f.name} 분야에서 자주 나오는 불편</p>
           <div className="flex flex-col gap-2.5">
-            {f.problems.filter(p => !(CUSTOMER_PROBLEMS[d.customer] || []).includes(p)).map(p => <Choice key={p} emoji="💭" label={p} selected={d.problem === p} onClick={() => pick({ problem: p })} />)}
+            {f.problems.filter(p => !cp.includes(p)).map(p => <Choice key={p} emoji="💭" label={p} selected={has('problem', p)} onClick={() => toggleMulti('problem', p)} />)}
           </div>
         </>}
-        <div className="mt-4 bg-white rounded-xl2 border-2 border-dashed border-gray-300 p-3">
-          <p className="text-xs font-bold text-gray-500 mb-2">✏️ 직접 쓰고 싶다면</p>
-          <div className="flex gap-2">
-            <input size={1} value={custom} onChange={e => setCustom(e.target.value.slice(0, 30))} placeholder="예: 급식 줄이 너무 길다"
-              className="flex-1 min-w-0 border-2 border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-brand" />
-            <button onClick={() => custom.trim() && pick({ problem: custom.trim() })} className="px-4 bg-brand text-white font-bold rounded-xl text-sm">확인</button>
-          </div>
-        </div>
-      </div>); break;
+        {customBox("problem", 30, "예: 급식 줄이 너무 길다")}
+        {multiNext("problem")}
+      </div>); break; }
 
     case 'solution': body = (
       <div className="fade-in">
-        <Title q={'어떤 방법으로\n해결해줄까요?'} sub={`문제: ${d.problem || ''}`} />
+        <Title q={'어떤 방법으로\n해결해줄까요?'} sub={`여러 개 골라도 돼요 (최대 ${MAX_PICK}개)`} />
         <div className="grid grid-cols-2 gap-2.5">
           {SOLUTIONS.map(([e, l]) => (
-            <button key={l} onClick={() => pick({ solution: l })}
-              className={`tap rounded-xl2 border-2 py-4 font-bold text-[15px] ${d.solution === l ? 'bg-soft border-brand text-brand' : 'bg-white border-gray-200 text-ink'}`}>
+            <button key={l} onClick={() => toggleMulti('solution', l)}
+              className={`tap rounded-xl2 border-2 py-4 font-bold text-[15px] ${has('solution', l) ? 'bg-soft border-brand text-brand' : 'bg-white border-gray-200 text-ink'}`}>
               <div className="text-3xl mb-1">{e}</div>{l}
             </button>
           ))}
         </div>
+        {multiNext("solution")}
       </div>); break;
 
     case 'revenue': body = (
       <div className="fade-in">
-        <Title q={'돈은 어떻게\n벌까요? 💰'} sub="수익모델: 누가, 언제 돈을 내는지 정하는 것" />
+        <Title q={'돈은 어떻게\n벌까요? 💰'} sub={`수익모델: 누가, 언제 돈을 내는지 정하는 것 · 최대 ${MAX_PICK}개`} />
         <div className="flex flex-col gap-2.5">
-          {REVENUES.map(([e, l, s]) => <Choice key={l} emoji={e} label={l} sub={s} selected={d.revenue === l} onClick={() => pick({ revenue: l })} />)}
+          {REVENUES.map(([e, l, s]) => <Choice key={l} emoji={e} label={l} sub={s} selected={has('revenue', l)} onClick={() => toggleMulti('revenue', l)} />)}
         </div>
+        {multiNext("revenue")}
       </div>); break;
 
     case 'price': body = (
