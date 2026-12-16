@@ -25,8 +25,12 @@
     @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
     .tap { transition: transform .1s ease; } .tap:active { transform: scale(.96); }
     .eyebrow { font-size: 11px; letter-spacing: .35em; font-weight: 500; opacity: .7; text-transform: uppercase; }
-    @keyframes popIn { 0% { opacity:0; transform: scale(.3) rotate(var(--r)); } 70% { transform: scale(1.08) rotate(var(--r)); } 100% { opacity:1; transform: scale(1) rotate(var(--r)); } }
-    .note { transform: rotate(var(--r)); animation: popIn .6s cubic-bezier(.2,.9,.3,1.2) both; box-shadow: 0 10px 24px rgba(0,0,0,.28); }
+    @keyframes popIn { 0% { opacity:0; transform: scale(.3); } 70% { transform: scale(1.08); } 100% { opacity:1; transform: scale(1); } }
+    .pop { animation: popIn .6s cubic-bezier(.2,.9,.3,1.2) both; }
+    /* 모의투자 메인 화면처럼 살짝 기울어진 채로 천천히 흔들려요 */
+    @keyframes floaty { 0%,100% { transform: translate(0,0) rotate(var(--r)); } 50% { transform: translate(0,-4px) rotate(calc(var(--r) * -1)); } }
+    .floaty { animation: floaty var(--t) ease-in-out infinite; animation-delay: var(--d); }
+    .note { box-shadow: 0 10px 24px rgba(0,0,0,.28); }
     .note::after { content:''; position:absolute; right:0; bottom:0; border-width:0 0 18px 18px; border-style:solid; border-color: transparent transparent rgba(0,0,0,.10) transparent; }
     .wall-scroll::-webkit-scrollbar { width: 8px; } .wall-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 8px; }
   </style>
@@ -184,11 +188,15 @@ function QR({ url, size = 120 }) {
 function Note({ a, i, teacher, onDel, big }) {
   const h = hashStr(a.id);
   const bg = NOTE_COLORS[h % NOTE_COLORS.length];
-  const r = ((h >> 4) % 7 - 3) * 0.8;
+  const r = [-2.4, -1.5, 1.5, 2.4, -2, 2][(h >>> 3) % 6];
   return (
-    <div className="note relative rounded-md p-4 text-ink" style={{ background: bg, '--r': `${r}deg`, minHeight: big ? 150 : 120, animationDelay: `${Math.min(i, 20) * 0.03}s` }}>
-      <p className={`font-bold leading-snug ${big ? 'text-[20px]' : 'text-[17px]'}`}>{a.body}</p>
-      {teacher && <button onClick={() => onDel(a)} className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-coral text-white text-sm font-black shadow">✕</button>}
+    <div className="pop" style={{ animationDelay: `${Math.min(i, 20) * 0.03}s` }}>
+      <div className="floaty" style={{ '--r': `${r}deg`, '--t': `${5 + (h % 4)}s`, '--d': `-${h % 7}s` }}>
+        <div className="note relative rounded-md p-4 pr-11 text-ink" style={{ background: bg, minHeight: big ? 150 : 120 }}>
+          <p className={`font-bold leading-snug ${big ? 'text-[20px]' : 'text-[17px]'}`}>{a.body}</p>
+          {teacher && <button onClick={() => onDel(a)} title="이 답변 지우기" className="absolute top-2 right-2 w-7 h-7 rounded-full bg-coral/90 hover:bg-coral text-white text-sm font-black shadow">✕</button>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -249,7 +257,7 @@ function Wall() {
         {q !== 2 ? (
           list.length === 0 ? <Empty url={studentUrl} /> :
           <div className="wall-scroll h-full overflow-y-auto pr-2 pb-6">
-            <div className="grid gap-6 pt-2 px-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
+            <div className="grid gap-7 p-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
               {list.slice().reverse().map((a, i) => <Note key={a.id} a={a} i={i} teacher={teacher} onDel={del} big={list.length <= 12} />)}
             </div>
           </div>
@@ -269,7 +277,7 @@ function Wall() {
                   <div className="text-3xl font-black mb-4" style={{ color: k === 'good' ? '#8FE3B9' : '#FF9AA2' }}>{CHOICES[k].emoji} {CHOICES[k].label}</div>
                   <div className="wall-scroll flex-1 min-h-0 overflow-y-auto pr-2 pb-4">
                     {l.length === 0 ? <p className="opacity-40 text-lg">아직 없어요</p> :
-                      <div className="grid gap-5 pt-2 px-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
+                      <div className="grid gap-6 p-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
                         {l.slice().reverse().map((a, i) => <Note key={a.id} a={a} i={i} teacher={teacher} onDel={del} />)}
                       </div>}
                   </div>

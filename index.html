@@ -108,7 +108,7 @@ const api = {
     if (sb) { const { data, error } = await sb.from('ipo_investments').select('*'); if (error) throw error; return data || []; }
     return lget(LK.INV, []);
   },
-  // 투자 단계: before(시작 전) → open(진행 중) → closed(마감)  — settings 테이블의 invest_phase
+  // 투자 단계: before(시작 전) → open(진행 중) → closed(마감)  — ipo_settings 표의 invest_phase
   async getPhase() {
     if (sb) { const { data } = await sb.from('ipo_settings').select('value').eq('key', 'invest_phase').maybeSingle(); return data?.value || 'before'; }
     return lget(LK.PHASE, 'before');
@@ -468,7 +468,7 @@ function StudentApp() {
 
     case 'profile': body = (
       <div className="fade-in">
-        <Title q={'이름을 알려주세요'} sub="🔒 이름은 선생님만 볼 수 있어요. 메인 화면과 친구들에게는 아이디어만 보여요!" />
+        <Title q={'이름을 알려주세요'} sub="메인 화면 카드에 ‘이름 CEO’로 함께 보여요. 내 아이디어의 대표가 되는 거예요!" />
         <input value={d.nickname || ''} onChange={e => update({ nickname: e.target.value.slice(0, 10) })} placeholder="이름 (예: 홍길동)"
           className="w-full border-2 border-gray-200 rounded-xl2 px-4 py-3.5 text-base font-bold focus:outline-none focus:border-brand mb-4" />
         <button onClick={next} disabled={!d.nickname?.trim()}
@@ -606,7 +606,7 @@ function StudentApp() {
 
     case 'price': body = (
       <div className="fade-in">
-        <Title q={'한 번에 얼마를\n받을까요?'} sub={`${d.revenue || ''} · 고객 1명(1건)이 내는 금액`} />
+        <Title q={'한 번에 얼마를\n받을까요?'} sub={`고객 1명(1건)이 한 번에 내는 대표 가격 하나를 정해요`} />
         <div className="grid grid-cols-2 gap-2.5">
           {PRICES.map(p => (
             <button key={p} onClick={() => pick({ price: p })}
@@ -860,14 +860,14 @@ function InvestScreen({ onBack }) {
         <div className="mt-1.5 text-sm opacity-80">내 투자금 <b className="text-sun">{man(INVEST_BUDGET)}</b>을 <b className="text-sun">모두</b> 나눠 투자해야 해요</div>
       </div>
       <div className="px-5 py-4 pb-48">
-        <p className="text-sm text-gray-500 mb-4">누가 만들었는지는 비밀! 🤫 오직 아이디어만 보고 “진짜 돈이 되겠다” 싶은 카드에 투자하세요. 내 카드는 목록에 나오지 않아요.</p>
+        <p className="text-sm text-gray-500 mb-4">친구들의 발표를 떠올리며 “진짜 돈이 되겠다” 싶은 카드에 투자하세요. 내 카드는 목록에 나오지 않아요.</p>
         {err && <p className="text-red-500 text-sm font-bold mb-3">{err}</p>}
         {cards === null ? <p className="text-center text-gray-400 py-10">불러오는 중...</p> :
           cards.length === 0 ? <p className="text-center text-gray-400 py-10">아직 다른 친구의 카드가 없어요</p> :
           <div className="flex flex-col gap-5">
             {cards.map(c => (
               <div key={c.id}>
-                <IdeaCard d={c} />
+                <IdeaCard d={c} showName />
                 <div className="flex items-center gap-2 mt-2">
                   <button onClick={() => setAmt(c.id, (alloc[c.id] || 0) - INVEST_UNIT)} className="tap w-11 h-11 flex-shrink-0 rounded-full bg-white border-2 border-gray-200 text-2xl font-black text-gray-500">−</button>
                   <div className="flex-1 min-w-0 flex items-center bg-white border-2 border-gray-200 rounded-xl2 px-3 focus-within:border-brand">
@@ -1177,7 +1177,7 @@ function Admin() {
     const nameOf = id => cards.find(c => c.id === id)?.nickname || id;
     const ideaOf = id => cards.find(c => c.id === id)?.idea_name || id;
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inv.map(r => ({ 투자자: nameOf(r.investor_id), 투자한카드: ideaOf(r.card_id), 카드주인: nameOf(r.card_id), 금액_만원: r.amount }))), '투자내역');
-    XLSX.writeFile(wb, `아이디어IPO_결과_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `창업아이디어모의투자_결과_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
   const addDemo = async () => { try { for (const c of DEMO_CARDS) await api.saveCard(c); load(); } catch (e) { setErr(e.message); } };
   const addDemoInvest = async () => {
@@ -1196,7 +1196,7 @@ function Admin() {
   useEffect(() => { if (ok) api.getPhase().then(setPhaseState); }, [ok]);
   const nextPhase = async () => {
     const n = PHASE_NEXT[phase]; if (!window.confirm(n.ask)) return;
-    try { await api.setPhase(n.to); setPhaseState(n.to); } catch (e) { setErr('설정 실패: ' + e.message + ' (supabase_setup.sql의 settings 테이블을 만들었는지 확인)'); }
+    try { await api.setPhase(n.to); setPhaseState(n.to); } catch (e) { setErr('설정 실패: ' + e.message + ' (Supabase에 ipo_settings 표가 있는지 확인)'); }
   };
   const resetPhase = async () => { if (window.confirm('투자 단계를 "시작 전"으로 되돌릴까요? 학생들이 다시 카드를 수정할 수 있어요.')) { await api.setPhase('before'); setPhaseState('before'); } };
   const [delMode, setDelMode] = useState(false);
