@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>아이디어 IPO : 나의 창업 아이디어 카드</title>
+  <title>창업 아이디어 모의투자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
@@ -218,7 +218,9 @@ const CUSTOMER_PROBLEMS = {
 
 const SOLUTIONS = [['📱','앱·웹 서비스'],['📦','제품 판매'],['🔁','구독 서비스'],['🤝','매칭·중개'],['🎓','교육·멘토링'],['🎬','콘텐츠 제작'],['♻️','대여·공유'],['🎪','체험·이벤트']];
 const REVENUES = [['💵','판매 수익','물건이나 서비스를 팔아요'],['🔁','구독료','매달 정기적으로 받아요'],['🧾','수수료','거래될 때마다 일부를 받아요'],['📺','광고 수익','사용자는 무료, 광고주가 내요'],['🎟️','이용료·참가비','쓸 때마다 받아요'],['🏢','기관·기업 계약','학교·회사와 계약해요']];
-const MAX_PICK = 3;   // 분야·고객·불편·해결방법·수익모델에서 고를 수 있는 최대 개수
+const MAX_PICK = 3;   // 분야·고객·해결방법·수익모델에서 고를 수 있는 최대 개수
+const MAX_PROBLEM = 3; // 불편한 점 최대 개수
+const PROBLEM_SHOW = 4; // 불편 선택지: 고객 쪽, 분야 쪽 각각 최대 4개만 보여줘요 (여러 개 골랐으면 골고루 앞에서부터)
 const PRICES = [1000, 3000, 5000, 10000, 30000, 50000];
 const MONTHLY = [30, 100, 300, 1000, 3000, 10000];
 
@@ -286,7 +288,7 @@ const typeNames = id => typesOf(id).map(t => t.name).join(', ');
 /* ================================================================
    아이디어 카드 (학생 화면·메인 화면 공용)
 ================================================================ */
-function IdeaCard({ d, invest, size = 'md', highlight, uniform }) {
+function IdeaCard({ d, invest, size = 'md', highlight, uniform, showName }) {
   const c = colorOf(d.color); const f = fieldOf(d.field);
   const revenue = (d.price || 0) * (d.customers || 0);
   const sm = size === 'sm';
@@ -299,6 +301,7 @@ function IdeaCard({ d, invest, size = 'md', highlight, uniform }) {
             <div className="text-xs font-bold opacity-80 truncate">{f ? f.name : '분야'}</div>
             <div className={`font-black leading-tight truncate ${sm ? 'text-lg' : 'text-xl'}`}>{d.idea_name || '아이디어 이름'}</div>
           </div>
+          {showName && d.nickname && <div className="flex-shrink-0 self-end text-right font-black text-sm leading-tight max-w-[40%] truncate opacity-95">{d.nickname} <span className="opacity-75 text-xs">CEO</span></div>}
         </div>
       </div>
       <div className="px-4 py-3 text-ink">
@@ -406,12 +409,13 @@ function StudentApp() {
   // 여러 개 고르기 (고객·불편·해결방법·수익모델): 'A, B' 형태로 저장
   const listOf = k => (d[k] || '').split(', ').filter(Boolean);
   const has = (k, v) => listOf(k).includes(v);
-  const toggleMulti = (k, v) => { const l = listOf(k); const n = l.includes(v) ? l.filter(x => x !== v) : l.length >= MAX_PICK ? l : [...l, v]; update({ [k]: n.join(', ') }); };
-  const customBox = (k, max, ph) => {
+  const maxOf = k => k === 'problem' ? MAX_PROBLEM : MAX_PICK;
+  const toggleMulti = (k, v) => { const l = listOf(k); const n = l.includes(v) ? l.filter(x => x !== v) : l.length >= maxOf(k) ? l : [...l, v]; update({ [k]: n.join(', ') }); };
+  const customBox = (k, max, ph, top) => {
     const add = () => { const v = custom.trim().replace(/,/g, ' '); if (v && !has(k, v)) toggleMulti(k, v); setCustom(''); };
     return (
-      <div className="mt-4 bg-white rounded-xl2 border-2 border-dashed border-gray-300 p-3">
-        <p className="text-xs font-bold text-gray-500 mb-2">✏️ 직접 써서 추가하기</p>
+      <div className={`${top ? 'mb-5' : 'mt-4'} bg-white rounded-xl2 border-2 border-dashed border-gray-300 p-3`}>
+        <p className="text-xs font-bold text-gray-500 mb-2">{top ? '✏️ 떠오르는 불편이 있다면 먼저 직접 써봐요' : '✏️ 직접 써서 추가하기'}</p>
         <div className="flex gap-2">
           <input size={1} value={custom} onChange={e => setCustom(e.target.value.slice(0, max))} onKeyDown={e => e.key === 'Enter' && add()} placeholder={ph}
             className="flex-1 min-w-0 border-2 border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-brand" />
@@ -446,7 +450,7 @@ function StudentApp() {
             <div className="eyebrow">Startup Idea Card</div>
             <div className="text-[15px] font-semibold mt-4 leading-snug opacity-90 whitespace-pre-line">{EVENT_NAME.replace(' 창업', '\n창업')}</div>
             <div className="rule my-5" />
-            <div className="text-[42px] leading-none font-extrabold tracking-tight">아이디어 IPO</div>
+            <div className="text-[34px] leading-tight font-extrabold tracking-tight">창업 아이디어<br/>모의투자</div>
             <div className="text-sm mt-3 opacity-70 max-w-[62%] leading-relaxed">클릭만으로 만드는<br/>나의 창업 아이디어 카드</div>
           </div>
         </div>
@@ -553,22 +557,27 @@ function StudentApp() {
         {multiNext("customer")}
       </div>); break;
 
-    case 'problem': { const cp = [...new Set(listOf('customer').flatMap(c => CUSTOMER_PROBLEMS[c] || []))]; body = (
+    case 'problem': {
+      // 여러 목록에서 앞쪽(대중적인 것)부터 번갈아 뽑아 최대 PROBLEM_SHOW개
+      const pickTop = (lists, skip = []) => { const out = []; for (let i = 0; out.length < PROBLEM_SHOW && lists.some(l => i < l.length); i++) lists.forEach(l => { const v = l[i]; if (v && out.length < PROBLEM_SHOW && !out.includes(v) && !skip.includes(v)) out.push(v); }); return out; };
+      const cp = pickTop(listOf('customer').map(c => CUSTOMER_PROBLEMS[c] || []));
+      const fp = pickTop(String(d.field || '').split(',').map(id => (FIELDS.find(x => x.id === id) || {}).problems || []), cp);
+      body = (
       <div className="fade-in">
-        <Title q={`${josa(d.customer || '그 사람', '은', '는')}\n어떤 점이 불편할까요?`} sub={`여러 개 골라도 돼요 (최대 ${MAX_PICK}개) · 직접 써도 좋아요`} />
+        <Title q={`${josa(d.customer || '그 사람', '은', '는')}\n어떤 점이 불편할까요?`} sub={`최대 ${MAX_PROBLEM}개까지 골라요 · 위아래 목록 어디서든 골라도 돼요`} />
+        {customBox("problem", 30, "예: 급식 줄이 너무 길다", true)}
         {cp.length > 0 && <>
           <p className="text-xs font-bold text-gray-500 mb-2">👤 고른 고객이 자주 겪는 불편</p>
           <div className="flex flex-col gap-2.5 mb-5">
             {cp.map(p => <Choice key={p} emoji="😣" label={p} selected={has('problem', p)} onClick={() => toggleMulti('problem', p)} />)}
           </div>
         </>}
-        {f && <>
-          <p className="text-xs font-bold text-gray-500 mb-2">{f.emoji} {f.name} 분야에서 자주 나오는 불편</p>
+        {fp.length > 0 && <>
+          <p className="text-xs font-bold text-gray-500 mb-2">{f ? f.emoji : '💭'} {f ? f.name : ''} 분야에서 자주 나오는 불편</p>
           <div className="flex flex-col gap-2.5">
-            {f.problems.filter(p => !cp.includes(p)).map(p => <Choice key={p} emoji="💭" label={p} selected={has('problem', p)} onClick={() => toggleMulti('problem', p)} />)}
+            {fp.map(p => <Choice key={p} emoji="💭" label={p} selected={has('problem', p)} onClick={() => toggleMulti('problem', p)} />)}
           </div>
         </>}
-        {customBox("problem", 30, "예: 급식 줄이 너무 길다")}
         {multiNext("problem")}
       </div>); break; }
 
@@ -710,7 +719,7 @@ function StudentApp() {
       {idx > 0 && (
         <div className="sticky top-0 z-40 bg-paper/95 backdrop-blur px-4 pt-3 pb-2">
           <div className="flex items-center gap-3">
-            <button onClick={prev} className="text-2xl text-gray-400 w-8">‹</button>
+            <button onClick={prev} aria-label="이전으로" className="tap flex-shrink-0 flex items-center gap-1 h-10 pl-3 pr-4 rounded-full bg-white border-2 border-gray-200 text-ink font-black text-sm"><span className="text-xl leading-none">‹</span>이전</button>
             <div className="flex-1 bg-soft rounded-full h-2"><div className="bg-brand h-2 rounded-full transition-all duration-300" style={{ width: `${idx / totalSteps * 100}%` }} /></div>
             <span className="text-xs font-bold text-gray-400 w-10 text-right">{idx}/{totalSteps}</span>
           </div>
@@ -848,12 +857,9 @@ function InvestScreen({ onBack }) {
           <button onClick={onBack} className="text-sm font-bold opacity-80">‹ 내 카드</button>
           <span className="text-xs font-bold opacity-70">투자 라운드</span>
         </div>
-        <div className="mt-2 flex items-end justify-between">
-          <div><div className="text-xs opacity-70">남은 투자금</div><div className="text-2xl font-black text-sun">💎 {man(left)}</div></div>
-          <div className="text-xs opacity-70 text-right">{man(INVEST_BUDGET)}을<br/><b className="text-sun">모두</b> 나눠 투자해야 해요</div>
-        </div>
+        <div className="mt-1.5 text-sm opacity-80">내 투자금 <b className="text-sun">{man(INVEST_BUDGET)}</b>을 <b className="text-sun">모두</b> 나눠 투자해야 해요</div>
       </div>
-      <div className="px-5 py-4 pb-52">
+      <div className="px-5 py-4 pb-48">
         <p className="text-sm text-gray-500 mb-4">누가 만들었는지는 비밀! 🤫 오직 아이디어만 보고 “진짜 돈이 되겠다” 싶은 카드에 투자하세요. 내 카드는 목록에 나오지 않아요.</p>
         {err && <p className="text-red-500 text-sm font-bold mb-3">{err}</p>}
         {cards === null ? <p className="text-center text-gray-400 py-10">불러오는 중...</p> :
@@ -877,8 +883,12 @@ function InvestScreen({ onBack }) {
             ))}
           </div>}
       </div>
-      <div className="fixed bottom-0 left-0 right-0 px-4 pt-3 pb-20 bg-paper/95 backdrop-blur border-t border-soft" style={{ maxWidth: 480, margin: '0 auto' }}>
-        <div className="w-full bg-soft rounded-full h-2 mb-2"><div className="bg-brand h-2 rounded-full transition-all" style={{ width: `${used / INVEST_BUDGET * 100}%` }} /></div>
+      <div className="fixed bottom-0 left-0 right-0 px-4 pt-3 pb-5 bg-paper/95 backdrop-blur border-t border-soft" style={{ maxWidth: 480, margin: '0 auto' }}>
+        <div className="flex items-end justify-between mb-1.5">
+          <div><div className="text-xs font-bold text-gray-500">💎 남은 내 투자금</div><div className={`text-2xl font-black leading-tight ${left === 0 ? 'text-green-600' : 'text-brand'}`}>{man(left)}</div></div>
+          <div className="text-right text-xs font-bold text-gray-500">투자한 돈<div className="text-base font-black text-ink">{man(used)}</div></div>
+        </div>
+        <div className="w-full bg-soft rounded-full h-2 mb-2.5"><div className="bg-brand h-2 rounded-full transition-all" style={{ width: `${used / INVEST_BUDGET * 100}%` }} /></div>
         <button onClick={save} disabled={left !== 0}
           className={`tap w-full py-4 font-black text-lg rounded-xl2 shadow-lg ${saved ? 'bg-green-600 text-white' : left === 0 ? 'bg-brand text-white' : 'bg-gray-200 text-gray-500 shadow-none'}`}>
           {saved ? '✓ 투자 완료! (마감 전까지 바꿀 수 있어요)' : left === 0 ? '💎 투자 확정하기 (1억 모두 사용)' : `${man(left)} 더 투자해야 확정할 수 있어요`}
@@ -995,12 +1005,11 @@ function Wall() {
 
   return (
     <div className="wall-bg fixed inset-0 overflow-hidden text-white select-none">
-      <div className="ribbon" style={{ right: -120, bottom: -140, width: '46vw', height: '86vh', opacity: mode === 'rank' ? .18 : .95, transition: 'opacity .6s' }} />
 
       <div className="absolute top-0 left-0 right-0 h-[100px] flex items-center justify-between px-8 z-20">
         <div>
           <div className="eyebrow">Startup Idea Wall</div>
-          <div className="text-[28px] font-extrabold tracking-tight mt-1">아이디어 IPO <span className="text-base font-medium opacity-60 ml-3">{EVENT_NAME}</span></div>
+          <div className="text-[28px] font-extrabold tracking-tight mt-1">창업 아이디어 모의투자 <span className="text-base font-medium opacity-60 ml-3">{EVENT_NAME}</span></div>
         </div>
         <div className="flex items-center gap-6">
           <Stat label="완성된 카드" value={`${cards.length}장`} />
@@ -1044,7 +1053,7 @@ function Wall() {
                           <div className="absolute -top-2 -left-2 z-10 bg-sun text-ink font-black text-xs w-7 h-7 rounded-full flex items-center justify-center shadow">{i + 1}</div>
                           {(() => { const seed = [...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0); return (
                             <div className="floaty" style={{ '--t': `${6 + seed % 4}s`, '--d': `-${seed % 7}s`, '--dx': '0px', '--dy': '-3px', '--r': `${[-2, -1.2, 1.2, 2, -1.6, 1.6][seed % 6]}deg` }}>
-                              <IdeaCard d={c} invest={totals[c.id] || 0} uniform />
+                              <IdeaCard d={c} invest={totals[c.id] || 0} uniform showName />
                             </div>); })()}
                         </div>); })}
                     </div>
@@ -1074,7 +1083,7 @@ function Wall() {
               <div key={c.id} className="flex items-center gap-4 fade-in cursor-pointer hover:bg-white/5 rounded-2xl px-2 py-1" onClick={() => setFocus({ list: 'ranked', i })}>
                 <div className={`w-16 text-center font-black leading-none ${rk <= 3 ? 'text-5xl' : 'text-2xl opacity-70'}`}>{['🥇','🥈','🥉'][rk - 1] || rk}{isTie(c.id) && <div className="text-[11px] font-bold opacity-70 mt-1">공동</div>}</div>
                 <div className="w-72 flex items-center gap-2 min-w-0"><span className="text-3xl">{fieldOf(c.field)?.emoji}</span>
-                  <div className="min-w-0"><div className="font-black text-xl truncate">{c.idea_name}</div><div className="text-sm opacity-60 truncate">{c.one_liner || fieldOf(c.field)?.name}</div></div></div>
+                  <div className="min-w-0"><div className="font-black text-xl truncate">{c.idea_name}</div><div className="text-sm opacity-60 truncate">{c.nickname ? `${c.nickname} CEO · ` : ''}{c.one_liner || fieldOf(c.field)?.name}</div></div></div>
                 <div className="flex-1 bg-white/10 rounded-full h-10 overflow-hidden">
                   <div className="h-full rounded-full flex items-center justify-end pr-4 font-black whitespace-nowrap transition-all duration-700" style={{ width: `${Math.max(14, v / maxInv * 100)}%`, background: rk === 1 ? '#FFFFFF' : '#C9CFDB', color: '#29365A' }}>{man(v)}</div>
                 </div>
@@ -1089,8 +1098,8 @@ function Wall() {
           <div className="text-2xl font-bold">QR을 찍고 참여하세요</div>
         </div>
       )}
-      {(cards.length === 0 || mode === 'rank') && <img src={IMG.logoW} alt="" className="absolute bottom-8 left-8 h-8 z-20 opacity-90" />}
-      <div className="absolute bottom-2 left-8 z-20 flex items-center gap-3 text-xs">
+      <img src={IMG.logoW} alt="더컴퍼니씨협동조합" className="fixed bottom-6 left-8 h-11 z-20 opacity-90 pointer-events-none" />
+      <div className="fixed bottom-1 left-8 z-20 flex items-center gap-3 text-xs">
         {!sb && <span className="opacity-50">{DEMO_MODE ? '데모 모드 · 이 브라우저에만 저장돼요' : '연습 모드 · 같은 브라우저의 다른 탭에서 만든 카드만 보여요'}</span>}
       </div>
       {askCode && (
@@ -1117,7 +1126,7 @@ function Wall() {
             <button onClick={e => { e.stopPropagation(); move(-1); }} className="text-6xl opacity-60 hover:opacity-100 px-4">‹</button>
             <div className="flex gap-8 items-center" onClick={e => e.stopPropagation()}>
               <div key={focusCard.id} className="fade-in" style={{ width: 460, transform: 'scale(1.25)', transformOrigin: 'center' }}>
-                <IdeaCard d={focusCard} invest={v} />
+                <IdeaCard d={focusCard} invest={v} showName />
               </div>
               <div className="w-80 ml-16 fade-in" key={focusCard.id + 'i'}>
                 <div className="text-sm opacity-60 font-bold">{focus.i + 1} / {focusList.length}{focus.list === 'ranked' ? ' · 투자 순위순' : ''}</div>
