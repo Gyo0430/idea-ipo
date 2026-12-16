@@ -818,6 +818,14 @@ function InvestScreen({ onBack }) {
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState('');
   const [phase, setPhase] = useState(null);
+  const [typing, setTyping] = useState(false);   // 금액 입력 중(키패드 열림)
+  const [kb, setKb] = useState(0);                 // 키패드 높이: 아래 바를 키패드 바로 위에 붙이기 위해
+  useEffect(() => {
+    const vv = window.visualViewport; if (!vv) return;
+    const f = () => setKb(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    vv.addEventListener('resize', f); vv.addEventListener('scroll', f); f();
+    return () => { vv.removeEventListener('resize', f); vv.removeEventListener('scroll', f); };
+  }, []);
   const shuffle = cs => cs.filter(c => c.id !== me).sort((a, b) => hashStr(me + a.id) - hashStr(me + b.id));
   useEffect(() => {
     Promise.all([api.listCards(), api.listInvestments()]).then(([cs, inv]) => {
@@ -872,7 +880,7 @@ function InvestScreen({ onBack }) {
                   <button onClick={() => setAmt(c.id, (alloc[c.id] || 0) - INVEST_UNIT)} className="tap w-11 h-11 flex-shrink-0 rounded-full bg-white border-2 border-gray-200 text-2xl font-black text-gray-500">−</button>
                   <div className="flex-1 min-w-0 flex items-center bg-white border-2 border-gray-200 rounded-xl2 px-3 focus-within:border-brand">
                     <input size={1} type="text" inputMode="numeric" value={alloc[c.id] ? alloc[c.id] : ''} placeholder="0"
-                      onChange={e => setAmt(c.id, +e.target.value.replace(/[^0-9]/g, ''))}
+                      onChange={e => setAmt(c.id, +e.target.value.replace(/[^0-9]/g, ''))} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
                       className="flex-1 min-w-0 py-2.5 text-right text-lg font-black text-ink focus:outline-none bg-transparent" />
                     <span className="ml-1 font-bold text-gray-500">만원</span>
                   </div>
@@ -883,14 +891,14 @@ function InvestScreen({ onBack }) {
             ))}
           </div>}
       </div>
-      <div className="fixed bottom-0 left-0 right-0 px-4 pt-3 pb-5 bg-paper/95 backdrop-blur border-t border-soft" style={{ maxWidth: 480, margin: '0 auto' }}>
+      <div className={`fixed left-0 right-0 px-4 ${typing ? 'pt-2 pb-2' : 'pt-3 pb-5'} bg-paper/95 backdrop-blur border-t border-soft shadow-[0_-6px_16px_rgba(0,0,0,.06)]`} style={{ maxWidth: 480, margin: '0 auto', bottom: kb }}>
         <div className="flex items-end justify-between mb-1.5">
           <div><div className="text-xs font-bold text-gray-500">💎 남은 내 투자금</div><div className={`text-2xl font-black leading-tight ${left === 0 ? 'text-green-600' : 'text-brand'}`}>{man(left)}</div></div>
           <div className="text-right text-xs font-bold text-gray-500">투자한 돈<div className="text-base font-black text-ink">{man(used)}</div></div>
         </div>
-        <div className="w-full bg-soft rounded-full h-2 mb-2.5"><div className="bg-brand h-2 rounded-full transition-all" style={{ width: `${used / INVEST_BUDGET * 100}%` }} /></div>
+        <div className={`w-full bg-soft rounded-full h-2 ${typing ? "" : "mb-2.5"}`}><div className="bg-brand h-2 rounded-full transition-all" style={{ width: `${used / INVEST_BUDGET * 100}%` }} /></div>
         <button onClick={save} disabled={left !== 0}
-          className={`tap w-full py-4 font-black text-lg rounded-xl2 shadow-lg ${saved ? 'bg-green-600 text-white' : left === 0 ? 'bg-brand text-white' : 'bg-gray-200 text-gray-500 shadow-none'}`}>
+          className={`${typing ? 'hidden' : ''} tap w-full py-4 font-black text-lg rounded-xl2 shadow-lg ${saved ? 'bg-green-600 text-white' : left === 0 ? 'bg-brand text-white' : 'bg-gray-200 text-gray-500 shadow-none'}`}>
           {saved ? '✓ 투자 완료! (마감 전까지 바꿀 수 있어요)' : left === 0 ? '💎 투자 확정하기 (1억 모두 사용)' : `${man(left)} 더 투자해야 확정할 수 있어요`}
         </button>
       </div>
